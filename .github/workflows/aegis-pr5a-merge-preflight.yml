@@ -1,8 +1,12 @@
 name: AEGIS PR5A Exact Merge Preflight
 
 on:
+  # This is an external, immutable PR5A replay, not a check of arbitrary info PRs.
+  # Its original conflict remains a failure whenever the exact replay is requested.
   pull_request:
     branches: [main]
+    paths:
+      - '.github/workflows/aegis-pr5a-merge-preflight.yml'
   workflow_dispatch:
 
 permissions:

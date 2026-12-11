@@ -1,4 +1,4 @@
-# external-witness-version: 1.0.2
+# external-witness-version: 1.0.3
 # retrigger-target: Aegis-Omega/AEGIS-OMEGA@38f4e23ffadc8d94af8171aca2102aae443af6fa
 name: AEGIS Repository Enforcement External Witness
 
@@ -7,12 +7,20 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/aegis-repository-enforcement-witness.yml'
+      - 'scripts/observe_repository_enforcement.py'
+      - 'scripts/test_observe_repository_enforcement.py'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/aegis-repository-enforcement-witness.yml'
+      - 'scripts/observe_repository_enforcement.py'
+      - 'scripts/test_observe_repository_enforcement.py'
   workflow_dispatch:
   schedule:
     - cron: '23 4 * * *'
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   SOURCE_REPOSITORY: Aegis-Omega/AEGIS-OMEGA
@@ -20,68 +28,55 @@ env:
   WITNESS_PATH: witness-results/aegis-repository-enforcement.json
 
 jobs:
+  validate-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact PR candidate without write credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run offline negative regression tests
+        run: python3 -m unittest discover -s scripts -p test_observe_repository_enforcement.py
+      - name: Observe source repository enforcement
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/observe_repository_enforcement.py
+
+      - name: Enforce fail-closed external observation
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(cat /tmp/aegis-enforcement-exit)"
+          if [[ "$code" != '0' ]]; then
+            echo 'AEGIS_REPOSITORY_ENFORCEMENT_EXTERNAL_WITNESS=FAIL_CLOSED' >&2
+            exit 1
+          fi
+          echo 'AEGIS_REPOSITORY_ENFORCEMENT_EXTERNAL_WITNESS=PROTECTED_BUT_DETAILED_POLICY_PENDING'
+
   witness:
+    # Only the default main ref can publish observations. PR validation is read-only.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout independent witness repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
 
       - name: Observe source repository enforcement
-        id: observe
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p witness-results
-          python3 - <<'PY'
-          import datetime
-          import json
-          import os
-          import urllib.request
-          from pathlib import Path
-
-          repo = os.environ['SOURCE_REPOSITORY']
-          branch = os.environ['SOURCE_BRANCH']
-          url = f'https://api.github.com/repos/{repo}/branches/{branch}'
-          req = urllib.request.Request(
-              url,
-              headers={
-                  'Accept': 'application/vnd.github+json',
-                  'X-GitHub-Api-Version': '2022-11-28',
-                  'User-Agent': 'aegis-independent-enforcement-witness/1',
-              },
-          )
-          with urllib.request.urlopen(req, timeout=20) as response:
-              data = json.load(response)
-
-          protected = bool(data.get('protected'))
-          protection = data.get('protection') if isinstance(data.get('protection'), dict) else {}
-          required = protection.get('required_status_checks') if isinstance(protection, dict) else {}
-          required = required if isinstance(required, dict) else {}
-          commit = data.get('commit') if isinstance(data.get('commit'), dict) else {}
-
-          witness = {
-              'schema_version': 1,
-              'witness_kind': 'AEGIS_REPOSITORY_ENFORCEMENT_EXTERNAL_OBSERVATION_V1',
-              'source_repository': repo,
-              'source_branch': branch,
-              'source_head_sha': commit.get('sha'),
-              'observed_at_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-              'protected': protected,
-              'required_status_checks_enforcement_level': required.get('enforcement_level'),
-              'required_status_check_contexts': required.get('contexts') or [],
-              'production_admission': 'UNKNOWN_PENDING_DETAILED_POLICY' if protected else 'FORBIDDEN',
-              'authority': 'EXTERNAL_OBSERVATION_ONLY',
-              'observation_endpoint': url,
-          }
-          Path(os.environ['WITNESS_PATH']).write_text(
-              json.dumps(witness, indent=2, sort_keys=True) + '\n', encoding='utf-8'
-          )
-          Path('/tmp/aegis-enforcement-exit').write_text('0' if protected else '1')
-          print(json.dumps(witness, sort_keys=True))
-          PY
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/observe_repository_enforcement.py
 
       - name: Commit exact external witness
         shell: bash

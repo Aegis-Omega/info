@@ -1,14 +1,14 @@
 {
   "authority": "EXTERNAL_OBSERVATION_ONLY",
   "observation_endpoint": "https://api.github.com/repos/Aegis-Omega/AEGIS-OMEGA/branches/main",
-  "observed_at_utc": "2026-12-20T10:15:05.130761+00:00",
+  "observed_at_utc": "2026-12-24T11:43:43.388479+00:00",
   "production_admission": "UNKNOWN_PENDING_DETAILED_POLICY",
   "protected": true,
   "required_status_check_contexts": [],
   "required_status_checks_enforcement_level": "off",
   "schema_version": 1,
   "source_branch": "main",
-  "source_head_sha": "bfa53f7c8255ab10007b9cd0241c28208ea88799",
+  "source_head_sha": "fafadc588e787197cc310bc3ca6af47a084c3cec",
   "source_repository": "Aegis-Omega/AEGIS-OMEGA",
   "witness_kind": "AEGIS_REPOSITORY_ENFORCEMENT_EXTERNAL_OBSERVATION_V1"
 }

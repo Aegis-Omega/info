@@ -1,8 +1,8 @@
 name: AEGIS PR5A Exact Merge Preflight
 
 on:
-  pull_request:
-    branches: [main]
+  # This is an explicitly requested, immutable PR5A replay.
+  # It must not become an automatic check on arbitrary info PRs.
   workflow_dispatch:
 
 permissions:
